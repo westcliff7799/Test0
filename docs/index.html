@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Readout</title>
+<meta name="description" content="Paste text and have it read aloud, with earbud tap controls.">
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Readout">
+<style>
+  :root {
+    --bg: #f6f4ef; --surface: #ffffff; --surface-2: #efece5; --text: #1d1d1f; --muted: #6b6b70;
+    --accent: #2f62d0; --accent-ink: #ffffff; --hl: #ffe39a; --hl-ink: #1d1d1f; --border: #e0dcd3;
+    --danger: #b3261e;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111418; --surface: #1a1e24; --surface-2: #232830; --text: #ececec; --muted: #9aa0a8;
+      --accent: #6ea0ff; --accent-ink: #0b1020; --hl: #5a4a12; --hl-ink: #fff6d8; --border: #2c323b;
+      --danger: #ff8a80;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111418; --surface: #1a1e24; --surface-2: #232830; --text: #ececec; --muted: #9aa0a8;
+    --accent: #6ea0ff; --accent-ink: #0b1020; --hl: #5a4a12; --hl-ink: #fff6d8; --border: #2c323b;
+    --danger: #ff8a80;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent;
+  }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: calc(env(safe-area-inset-top) + 10px) 16px 0; border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; }
+  .brand small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: auto; }
+  nav { display: flex; gap: 4px; margin-top: 8px; }
+  nav button {
+    flex: 1; background: none; border: 0; padding: 10px 0; border-bottom: 3px solid transparent;
+    color: var(--muted); font-weight: 600; cursor: pointer;
+  }
+  nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  main { flex: 1; overflow-y: auto; padding: 16px 16px 24px; }
+  section[hidden] { display: none; }
+  .wrap { max-width: 720px; margin: 0 auto; }
+
+  /* Reader */
+  #reader p { margin: 0 0 1em; font-size: 19px; line-height: 1.65; }
+  #reader .s { border-radius: 4px; cursor: pointer; transition: background .15s; padding: 1px 0; }
+  #reader .s.cur { background: var(--hl); color: var(--hl-ink); box-shadow: 0 0 0 2px var(--hl); }
+  #reader p.curp { }
+  .empty { color: var(--muted); text-align: center; padding: 48px 8px; }
+  .empty button { margin-top: 12px; }
+
+  /* Text editor */
+  textarea {
+    width: 100%; min-height: 50vh; resize: vertical; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface); font-size: 16px; line-height: 1.5;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface); padding: 10px 14px; border-radius: 10px;
+    cursor: pointer; font-weight: 600; min-height: 44px;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.danger { color: var(--danger); }
+  .hint { color: var(--muted); font-size: 14px; }
+
+  /* Settings */
+  fieldset { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 0 0 16px; padding: 8px 14px 14px; }
+  legend { font-weight: 700; padding: 0 6px; }
+  label.f { display: block; margin-top: 12px; }
+  label.f > span { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  label.f > span b { color: var(--text); font-weight: 600; }
+  select, input[type="number"] {
+    width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  label.chk { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  label.chk input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .map { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; margin-top: 10px; }
+  .map .n { font-weight: 700; white-space: nowrap; }
+  #taplog { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); border-radius: 8px; padding: 8px; min-height: 64px; max-height: 180px; overflow: auto; margin-top: 8px; white-space: pre-wrap; }
+  #tracks { margin: 8px 0 0; padding-left: 20px; }
+  #tracks li.cur { font-weight: 700; color: var(--accent); }
+
+  /* Player bar */
+  footer {
+    border-top: 1px solid var(--border); background: var(--surface);
+    padding: 8px 12px calc(env(safe-area-inset-bottom) + 10px);
+  }
+  .status { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .status b { color: var(--text); font-weight: 600; }
+  .progress { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; margin-bottom: 8px; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .controls { display: flex; justify-content: space-between; align-items: center; max-width: 520px; margin: 0 auto; }
+  .ctl {
+    background: none; border: 0; width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center; color: var(--text);
+  }
+  .ctl:active { background: var(--surface-2); }
+  .ctl svg { width: 26px; height: 26px; fill: currentColor; }
+  .ctl.play { width: 64px; height: 64px; background: var(--accent); color: var(--accent-ink); }
+  .ctl.play svg { width: 30px; height: 30px; }
+  .ctl.on { color: var(--accent); }
+  .speed { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; }
+  .speed button { width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; font-weight: 700; font-size: 18px; }
+  .speed output { min-width: 64px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 170px); transform: translateX(-50%) translateY(10px);
+    background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 32px); text-align: center; z-index: 20;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .dots { letter-spacing: 2px; margin-right: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 5V4L8 9H4zm12.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+      Readout <small id="modeLabel">Reading</small>
+    </div>
+    <nav role="tablist">
+      <button role="tab" data-tab="listen" aria-selected="true">Listen</button>
+      <button role="tab" data-tab="text" aria-selected="false">Text</button>
+      <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="tab-listen" class="wrap">
+    <div id="reader"></div>
+  </section>
+
+  <section id="tab-text" class="wrap" hidden>
+    <textarea id="input" placeholder="Paste or type words, paragraphs, an article… Leave a blank line between paragraphs."></textarea>
+    <div class="row">
+      <button class="btn primary" id="readBtn">Read this aloud</button>
+      <button class="btn" id="pasteBtn">Paste</button>
+      <label class="btn" style="display:inline-flex;align-items:center">Open .txt<input id="fileIn" type="file" accept=".txt,.md,text/plain" hidden></label>
+      <button class="btn danger" id="clearBtn">Clear</button>
+    </div>
+    <p class="hint" id="textStats"></p>
+  </section>
+
+  <section id="tab-settings" class="wrap" hidden>
+    <fieldset>
+      <legend>Voice</legend>
+      <label class="f"><span>Voice</span><select id="voice"></select></label>
+      <label class="f"><span>Speed <b id="rateOut"></b></span><input id="rate" type="range" min="0.5" max="3" step="0.05"></label>
+      <label class="f"><span>Pitch <b id="pitchOut"></b></span><input id="pitch" type="range" min="0.5" max="2" step="0.05"></label>
+      <label class="f"><span>Volume <b id="volumeOut"></b></span><input id="volume" type="range" min="0.1" max="1" step="0.05"></label>
+      <label class="f"><span>Pause between paragraphs <b id="paraGapOut"></b></span><input id="paraGap" type="range" min="0" max="3000" step="100"></label>
+      <div class="row"><button class="btn" id="testVoice">Test voice</button></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Earbud taps</legend>
+      <p class="hint">Beats Studio Buds and AirPods turn 2 taps into “next track” and 3 taps into “previous track” themselves. Readout adds up the button events it receives in a short window to work out 4 and 5 taps.</p>
+      <div class="map" id="mapGrid"></div>
+      <label class="f"><span>Rewind this many sentences <b id="rewindCountOut"></b></span><input id="rewindCount" type="range" min="1" max="10" step="1"></label>
+      <label class="f"><span>Tap counting window <b id="tapWindowOut"></b></span><input id="tapWindow" type="range" min="300" max="2000" step="50"></label>
+      <label class="f"><span>How your earbuds send taps</span>
+        <select id="tapMode">
+          <option value="firmware">Beats / AirPods style (next = 2 taps, previous = 3 taps)</option>
+          <option value="each">Every button event counts as 1 tap</option>
+        </select>
+      </label>
+      <label class="chk"><input type="checkbox" id="feedback"> Say the action out loud after a tap (e.g. “Next paragraph”)</label>
+      <label class="chk"><input type="checkbox" id="autoPlayOnNav"> Rewind / skip starts playing if paused</label>
+      <p class="hint" style="margin-top:14px">Earbud test: start reading, then tap your bud. Each event shows up here.</p>
+      <div id="taplog">(no button events yet)</div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Music (5 taps)</legend>
+      <p class="hint">Add songs from your phone. 5 taps switches to music. While music plays: 1 tap = play/pause, 2 = next song, 3 = previous song, 4 or 5 = back to reading where you left off.</p>
+      <div class="row">
+        <label class="btn" style="display:inline-flex;align-items:center">Add songs…<input id="musicIn" type="file" accept="audio/*" multiple hidden></label>
+        <button class="btn" id="musicBtn2">Play music now</button>
+        <button class="btn danger" id="clearMusic">Remove all</button>
+      </div>
+      <ol id="tracks"></ol>
+      <label class="chk"><input type="checkbox" id="shuffle"> Shuffle</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Text &amp; display</legend>
+      <label class="f"><span>Paragraphs are split by</span>
+        <select id="splitMode">
+          <option value="blank">Blank lines</option>
+          <option value="line">Every new line</option>
+        </select>
+      </label>
+      <label class="chk"><input type="checkbox" id="follow"> Auto-scroll to the sentence being read</label>
+      <label class="chk"><input type="checkbox" id="wakeLock"> Keep screen on while reading (helps on iPhone)</label>
+      <label class="f"><span>Theme</span>
+        <select id="theme"><option value="auto">Match phone</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+      <div class="row"><button class="btn danger" id="resetSettings">Reset all settings</button></div>
+    </fieldset>
+    <p class="hint">Tip: on iPhone use Safari → Share → “Add to Home Screen”. On Android use Chrome → ⋮ → “Install app”. Keyboard: 1–5 = simulate taps, Space = play/pause.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="status"><span id="posLabel">No text loaded</span><b id="rateLabel"></b></div>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="controls">
+    <button class="ctl" id="restartBtn" title="Restart paragraph (3 taps)" aria-label="Restart paragraph">
+      <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg></button>
+    <button class="ctl" id="rewBtn" title="Rewind sentences (2 taps)" aria-label="Rewind sentences">
+      <svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg></button>
+    <button class="ctl play" id="playBtn" title="Play / pause (1 tap)" aria-label="Play">
+      <svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="ctl" id="nextBtn" title="Next paragraph (4 taps)" aria-label="Next paragraph">
+      <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg></button>
+    <button class="ctl" id="musicBtn" title="Music (5 taps)" aria-label="Music">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></button>
+  </div>
+  <div class="speed">
+    <button id="slower" aria-label="Slower">−</button>
+    <output id="rateVal">1.00×</output>
+    <button id="faster" aria-label="Faster">+</button>
+  </div>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- storage ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('readout.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('readout.' + k, JSON.stringify(v)); } catch {} },
+};
+const $ = (s) => document.querySelector(s);
+
+const DEFAULTS = {
+  rate: 1, pitch: 1, volume: 1, voiceURI: '', paraGap: 600,
+  rewindCount: 2, tapWindow: 900, tapMode: 'firmware', feedback: false, autoPlayOnNav: true,
+  splitMode: 'blank', follow: true, wakeLock: false, theme: 'auto', shuffle: false,
+  map: { 1: 'toggle', 2: 'rewind', 3: 'restartPara', 4: 'nextPara', 5: 'music' },
+};
+let settings = loadSettings();
+function loadSettings() {
+  const s = Object.assign({}, DEFAULTS, store.get('settings', {}));
+  s.map = Object.assign({}, DEFAULTS.map, s.map || {});
+  return s;
+}
+const saveSettings = () => store.set('settings', settings);
+
+/* ---------- text parsing ---------- */
+function chunk(s, max) {
+  if (s.length <= max) return [s];
+  const parts = [];
+  let rest = s;
+  while (rest.length > max) {
+    let cut = -1;
+    for (const re of [/[;:,—–)]\s/g, /\s/g]) {
+      let m, last = -1;
+      while ((m = re.exec(rest)) && m.index < max) last = m.index + 1;
+      if (last > max * 0.4) { cut = last; break; }
+    }
+    if (cut < 0) cut = max;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+function splitSentences(text) {
+  let out;
+  if (window.Intl && Intl.Segmenter) {
+    out = [];
+    const seg = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+    for (const { segment } of seg.segment(text)) { const t = segment.trim(); if (t) out.push(t); }
+  } else {
+    out = (text.match(/[^.!?…]+(?:[.!?…]+["'”’)\]]*|$)/g) || []).map((x) => x.trim()).filter(Boolean);
+  }
+  // Keep each spoken chunk short: avoids browser cut-offs on long utterances.
+  return out.flatMap((s) => chunk(s, 240));
+}
+function parseDoc(text) {
+  const raw = settings.splitMode === 'line' ? text.split(/\n+/) : text.split(/\n\s*\n/);
+  return raw
+    .map((p) => p.replace(/\s*\n\s*/g, ' ').trim())
+    .filter(Boolean)
+    .map(splitSentences)
+    .filter((ss) => ss.length);
+}
+
+/* ---------- state ---------- */
+let text = store.get('text', '');
+let paras = parseDoc(text);
+let pos = store.get('pos', { p: 0, s: 0 });
+if (!paras[pos.p] || !paras[pos.p][pos.s]) pos = { p: 0, s: 0 };
+let playing = false, ended = false, mode = 'read';
+let gen = 0, gapTimer = null, wordOffset = 0, resumeAt = null;
+const synth = window.speechSynthesis;
+const savePos = () => store.set('pos', pos);
+const totalSentences = () => paras.reduce((n, p) => n + p.length, 0);
+
+/* ---------- media-session holder ----------
+   Speech alone doesn't make the phone treat the page as "playing media",
+   so earbud buttons would go to another app. A looping, practically silent
+   audio track keeps this page as the active media session.          */
+function makeQuietWav(seconds = 6, rate = 8000) {
+  const n = seconds * rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, (Math.random() * 3 | 0) - 1, true); // ±1 of 32768: inaudible
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+const holder = new Audio(makeQuietWav());
+holder.loop = true;
+holder.setAttribute('playsinline', '');
+function holdSession(on) {
+  if (on) { const p = holder.play(); if (p) p.catch(() => {}); }
+  else holder.pause();
+}
+
+/* ---------- voices ---------- */
+let voices = [];
+function loadVoices() {
+  if (!synth) return;
+  voices = synth.getVoices().slice().sort((a, b) =>
+    (b.lang.startsWith(navigator.language.slice(0, 2)) - a.lang.startsWith(navigator.language.slice(0, 2))) ||
+    a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  const sel = $('#voice');
+  sel.innerHTML = '<option value="">Phone default</option>' +
+    voices.map((v) => `<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})${v.localService ? '' : ' · online'}</option>`).join('');
+  sel.value = settings.voiceURI;
+}
+function makeUtterance(t) {
+  const u = new SpeechSynthesisUtterance(t);
+  const v = voices.find((x) => x.voiceURI === settings.voiceURI);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = settings.rate; u.pitch = settings.pitch; u.volume = settings.volume;
+  return u;
+}
+
+/* ---------- speaking ---------- */
+function speakCurrent(fromChar = 0) {
+  clearTimeout(gapTimer);
+  const my = ++gen;
+  if (!synth) { toast('Speech is not supported in this browser'); return; }
+  synth.cancel();
+  const sent = paras[pos.p] && paras[pos.p][pos.s];
+  if (sent == null) { finish(); return; }
+  if (fromChar >= sent.length - 1) fromChar = 0;
+  const base = fromChar;
+  wordOffset = base;
+  const u = makeUtterance(sent.slice(base));
+  u.onboundary = (e) => { if (my === gen && e.name !== 'sentence') wordOffset = base + e.charIndex; };
+  u.onend = () => { if (my === gen && playing && mode === 'read') advance(); };
+  u.onerror = (e) => {
+    if (my !== gen || e.error === 'interrupted' || e.error === 'canceled') return;
+    log('speech error: ' + e.error);
+    if (e.error === 'not-allowed') { setPlaying(false); toast('Tap ▶ on screen once to allow speech'); return; }
+    if (playing && mode === 'read') advance();
+  };
+  render();
+  // Small delay after cancel(): some Android builds drop an utterance queued instantly after cancel.
+  setTimeout(() => { if (my === gen) { if (synth.paused) synth.resume(); synth.speak(u); } }, 60);
+}
+function advance() {
+  if (pos.s + 1 < paras[pos.p].length) { pos.s++; savePos(); speakCurrent(); }
+  else if (pos.p + 1 < paras.length) {
+    pos.p++; pos.s = 0; savePos(); render();
+    const my = ++gen;
+    gapTimer = setTimeout(() => { if (my === gen && playing && mode === 'read') speakCurrent(); }, settings.paraGap);
+  } else finish();
+}
+function finish() {
+  ended = true; setPlaying(false); toast('Finished — press play to start over');
+}
+function stopSpeech() { gen++; clearTimeout(gapTimer); if (synth) synth.cancel(); }
+
+function setPlaying(on) {
+  playing = on;
+  if (mode === 'read') holdSession(on);
+  updateWakeLock();
+  render();
+}
+function play() {
+  if (!paras.length) { showTab('text'); toast('Paste some text first'); return; }
+  if (mode === 'music') { exitMusic(true); return; }
+  if (ended) { pos = { p: 0, s: 0 }; ended = false; resumeAt = null; }
+  const from = resumeAt && resumeAt.p === pos.p && resumeAt.s === pos.s ? resumeAt.c : 0;
+  resumeAt = null;
+  setPlaying(true);
+  speakCurrent(from);
+}
+function pause() {
+  if (playing) resumeAt = { p: pos.p, s: pos.s, c: wordOffset };
+  stopSpeech();
+  setPlaying(false);
+  savePos();
+}
+function toggle() { playing ? pause() : play(); }
+
+/* ---------- navigation ---------- */
+function flatIndex() { let i = 0; for (let k = 0; k < pos.p; k++) i += paras[k].length; return i + pos.s; }
+function fromFlat(i) {
+  i = Math.max(0, i);
+  for (let k = 0; k < paras.length; k++) { if (i < paras[k].length) return { p: k, s: i }; i -= paras[k].length; }
+  const k = paras.length - 1; return { p: k, s: paras[k].length - 1 };
+}
+function goTo(np, label) {
+  if (!paras.length) return;
+  pos = np; ended = false; resumeAt = null; savePos();
+  const start = playing || settings.autoPlayOnNav;
+  if (start) {
+    if (!playing) setPlaying(true);
+    if (label && settings.feedback) say(label, () => speakCurrent()); else speakCurrent();
+  } else { render(); }
+}
+const rewind = () => goTo(fromFlat(flatIndex() - settings.rewindCount), `Back ${settings.rewindCount}`);
+const restartPara = () => goTo({ p: pos.p, s: 0 }, 'Restart paragraph');
+const nextPara = () => {
+  if (pos.p + 1 >= paras.length) { toast('Already on the last paragraph'); if (settings.feedback) say('Last paragraph'); return; }
+  goTo({ p: pos.p + 1, s: 0 }, 'Next paragraph');
+};
+const prevPara = () => goTo({ p: Math.max(0, pos.p - (pos.s === 0 ? 1 : 0)), s: 0 }, 'Previous paragraph');
+function setRate(r, announce) {
+  settings.rate = Math.round(Math.min(3, Math.max(0.5, r)) * 100) / 100; saveSettings(); syncSettingsUI();
+  if (announce) toast(`Speed ${settings.rate.toFixed(2)}×`);
+  if (playing && mode === 'read') { const c = wordOffset; speakCurrent(c); }
+}
+
+/* Short spoken confirmation; then continue with `then`. */
+function say(t, then) {
+  if (!synth) { if (then) then(); return; }
+  const my = ++gen; clearTimeout(gapTimer); synth.cancel();
+  const u = makeUtterance(t); u.rate = Math.max(1.1, settings.rate);
+  u.onend = u.onerror = () => { if (my === gen && then) then(); };
+  setTimeout(() => { if (my === gen) synth.speak(u); }, 60);
+}
+
+/* ---------- music ---------- */
+const musicEl = new Audio();
+musicEl.setAttribute('playsinline', '');
+let tracks = [], trackIdx = store.get('trackIdx', 0);
+const idb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('readout', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function loadTracks() {
+  try {
+    const db = await idb();
+    const req = db.transaction('tracks').objectStore('tracks').getAll();
+    req.onsuccess = () => {
+      tracks.forEach((t) => URL.revokeObjectURL(t.url));
+      tracks = req.result.map((t) => ({ id: t.id, name: t.name, url: URL.createObjectURL(t.blob) }));
+      if (trackIdx >= tracks.length) trackIdx = 0;
+      renderTracks();
+    };
+  } catch (e) { log('music storage unavailable: ' + e); }
+}
+async function addTracks(files) {
+  try {
+    const db = await idb();
+    const tx = db.transaction('tracks', 'readwrite');
+    for (const f of files) tx.objectStore('tracks').add({ name: f.name.replace(/\.[^.]+$/, ''), blob: f });
+    tx.oncomplete = () => { loadTracks(); toast(`Added ${files.length} song${files.length > 1 ? 's' : ''}`); };
+  } catch (e) { toast('Could not save songs on this device'); }
+}
+async function clearTracks() {
+  if (mode === 'music') exitMusic(false);
+  try { const db = await idb(); const tx = db.transaction('tracks', 'readwrite'); tx.objectStore('tracks').clear(); tx.oncomplete = loadTracks; } catch {}
+}
+function loadTrack(i) {
+  if (!tracks.length) return;
+  trackIdx = (i + tracks.length) % tracks.length; store.set('trackIdx', trackIdx);
+  musicEl.src = tracks[trackIdx].url;
+  renderTracks(); updateSession();
+}
+function musicPlay() { const p = musicEl.play(); if (p) p.catch((e) => log('music: ' + e.message)); updateSession(); render(); }
+function nextTrack() {
+  const n = settings.shuffle && tracks.length > 1 ? (trackIdx + 1 + Math.floor(Math.random() * (tracks.length - 1))) : trackIdx + 1;
+  loadTrack(n); musicPlay();
+}
+function prevTrack() {
+  if (musicEl.currentTime > 4) { musicEl.currentTime = 0; musicPlay(); return; }
+  loadTrack(trackIdx - 1); musicPlay();
+}
+musicEl.addEventListener('ended', nextTrack);
+function enterMusic() {
+  if (!tracks.length) {
+    toast('No songs yet — add some in Settings → Music');
+    if (settings.feedback || playing) say('No music added yet', playing ? () => speakCurrent(wordOffset) : null);
+    return;
+  }
+  if (playing) resumeAt = { p: pos.p, s: pos.s, c: wordOffset };
+  stopSpeech(); playing = false; holdSession(false);
+  mode = 'music';
+  if (!musicEl.src) loadTrack(trackIdx);
+  musicPlay();
+  toast('♫ Music — 5 taps to go back to reading');
+}
+function exitMusic(resume) {
+  musicEl.pause(); mode = 'read'; updateSession();
+  if (resume) play(); else render();
+}
+const music = () => (mode === 'music' ? exitMusic(true) : enterMusic());
+
+/* ---------- actions & tap counting ---------- */
+const ACTIONS = {
+  toggle: { label: 'Play / pause', run: toggle },
+  rewind: { label: 'Rewind sentences', run: rewind },
+  restartPara: { label: 'Restart paragraph', run: restartPara },
+  nextPara: { label: 'Next paragraph', run: nextPara },
+  prevPara: { label: 'Previous paragraph', run: prevPara },
+  music: { label: 'Play music', run: music },
+  faster: { label: 'Faster', run: () => setRate(settings.rate + 0.25, true) },
+  slower: { label: 'Slower', run: () => setRate(settings.rate - 0.25, true) },
+  none: { label: 'Do nothing', run: () => {} },
+};
+const MUSIC_ACTIONS = {
+  1: ['Play / pause music', () => (musicEl.paused ? musicPlay() : (musicEl.pause(), updateSession(), render()))],
+  2: ['Next song', nextTrack],
+  3: ['Previous song', prevTrack],
+  4: ['Back to reading', () => exitMusic(true)],
+  5: ['Back to reading', () => exitMusic(true)],
+};
+
+let tapCount = 0, tapTimer = null, lastEvt = 0;
+function onButton(kind) {
+  const w = settings.tapMode === 'firmware' ? ({ next: 2, prev: 3 }[kind] || 1) : 1;
+  const now = performance.now();
+  log(`${kind.padEnd(5)} +${w}${lastEvt ? `  (${Math.round(now - lastEvt)} ms after previous)` : ''}`);
+  lastEvt = now;
+  tapCount += w;
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => { const n = tapCount; tapCount = 0; lastEvt = 0; dispatch(n); }, settings.tapWindow);
+}
+function dispatch(n) {
+  n = Math.max(1, Math.min(5, n));
+  let label, fn;
+  if (mode === 'music') [label, fn] = MUSIC_ACTIONS[n];
+  else { const a = ACTIONS[settings.map[n]] || ACTIONS.none; label = a.id === 'rewind' ? `Back ${settings.rewindCount}` : a.label; fn = a.run; }
+  log(`→ ${n} tap${n > 1 ? 's' : ''}: ${label}`);
+  toast(`<span class="dots">${'●'.repeat(n)}${'○'.repeat(5 - n)}</span>${esc(label)}`, true);
+  fn();
+}
+Object.entries(ACTIONS).forEach(([id, a]) => (a.id = id));
+
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  const h = { play: 'play', pause: 'pause', nexttrack: 'next', previoustrack: 'prev', stop: 'pause' };
+  for (const [action, kind] of Object.entries(h)) {
+    try { ms.setActionHandler(action, () => onButton(kind)); } catch {}
+  }
+}
+// If the phone pauses us (phone call, other app), stay in sync.
+holder.addEventListener('pause', () => { if (playing && mode === 'read' && document.hidden === false) holdSession(true); });
+
+function updateSession() {
+  if (!('mediaSession' in navigator)) return;
+  const ms = navigator.mediaSession;
+  try {
+    const art = [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }];
+    if (mode === 'music' && tracks[trackIdx]) {
+      ms.metadata = new MediaMetadata({ title: tracks[trackIdx].name, artist: 'Readout · music', artwork: art });
+      ms.playbackState = musicEl.paused ? 'paused' : 'playing';
+    } else {
+      const first = (paras[0] && paras[0][0]) || 'Readout';
+      ms.metadata = new MediaMetadata({
+        title: paras.length ? `Paragraph ${pos.p + 1} of ${paras.length}` : 'Readout',
+        artist: 'Readout', album: first.slice(0, 60), artwork: art,
+      });
+      ms.playbackState = playing ? 'playing' : 'paused';
+    }
+  } catch {}
+}
+
+/* ---------- wake lock ---------- */
+let lock = null;
+async function updateWakeLock() {
+  const want = settings.wakeLock && (playing || (mode === 'music' && !musicEl.paused)) && !document.hidden;
+  try {
+    if (want && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => (lock = null)); }
+    else if (!want && lock) { await lock.release(); lock = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', updateWakeLock);
+
+/* ---------- rendering ---------- */
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function buildReader() {
+  const r = $('#reader');
+  if (!paras.length) {
+    r.innerHTML = '<div class="empty">Nothing to read yet.<br><button class="btn primary" id="goText">Add text</button></div>';
+    $('#goText').onclick = () => showTab('text');
+    return;
+  }
+  r.innerHTML = paras.map((ss, p) =>
+    `<p data-p="${p}">` + ss.map((s, i) => `<span class="s" data-p="${p}" data-s="${i}">${esc(s)}</span>`).join(' ') + '</p>').join('');
+}
+let lastCur = null;
+function render() {
+  const total = totalSentences();
+  if (lastCur) lastCur.classList.remove('cur');
+  const el = paras.length ? document.querySelector(`#reader .s[data-p="${pos.p}"][data-s="${pos.s}"]`) : null;
+  if (el) {
+    el.classList.add('cur'); lastCur = el;
+    if (settings.follow && (playing || mode === 'read') && !$('#tab-listen').hidden) {
+      const rc = el.getBoundingClientRect(), main = $('main').getBoundingClientRect();
+      if (rc.top < main.top + 40 || rc.bottom > main.bottom - 40) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }
+  const musicOn = mode === 'music';
+  const showPause = musicOn ? !musicEl.paused : playing;
+  $('#playIcon').innerHTML = showPause ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  $('#playBtn').setAttribute('aria-label', showPause ? 'Pause' : 'Play');
+  $('#musicBtn').classList.toggle('on', musicOn);
+  $('#modeLabel').textContent = musicOn ? '♫ Music' : playing ? 'Reading' : ended ? 'Finished' : 'Paused';
+  if (musicOn && tracks[trackIdx]) $('#posLabel').textContent = `♫ ${tracks[trackIdx].name}`;
+  else $('#posLabel').textContent = paras.length ? `Paragraph ${pos.p + 1}/${paras.length} · Sentence ${pos.s + 1}/${paras[pos.p].length}` : 'No text loaded';
+  $('#bar').style.width = total ? `${((flatIndex() + (ended ? 1 : 0)) / total) * 100}%` : '0';
+  $('#rateVal').textContent = `${settings.rate.toFixed(2)}×`;
+  updateSession();
+}
+function renderTracks() {
+  $('#tracks').innerHTML = tracks.length
+    ? tracks.map((t, i) => `<li class="${i === trackIdx ? 'cur' : ''}">${esc(t.name)}</li>`).join('')
+    : '<li class="hint" style="list-style:none;margin-left:-20px">No songs added.</li>';
+  if (mode === 'music') render();
+}
+let toastTimer;
+function toast(html, isHtml) {
+  const t = $('#toast');
+  if (isHtml) t.innerHTML = html; else t.textContent = html;
+  t.classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+const logLines = [];
+function log(line) {
+  const ts = new Date().toLocaleTimeString([], { hour12: false });
+  logLines.unshift(`${ts}  ${line}`); logLines.length = Math.min(logLines.length, 40);
+  $('#taplog').textContent = logLines.join('\n');
+}
+
+/* ---------- tabs ---------- */
+function showTab(name) {
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  ['listen', 'text', 'settings'].forEach((n) => ($('#tab-' + n).hidden = n !== name));
+  $('main').scrollTop = 0;
+  if (name === 'listen') { render(); if (lastCur) lastCur.scrollIntoView({ block: 'center' }); }
+  if (name === 'text') updateStats();
+}
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+
+/* ---------- text tab ---------- */
+const input = $('#input');
+input.value = text;
+function updateStats() {
+  const ps = parseDoc(input.value);
+  const words = (input.value.match(/\S+/g) || []).length;
+  $('#textStats').textContent = words
+    ? `${words} words · ${ps.length} paragraph${ps.length === 1 ? '' : 's'} · ${ps.reduce((n, p) => n + p.length, 0)} sentences · about ${Math.max(1, Math.round(words / (165 * settings.rate)))} min at ${settings.rate}×`
+    : '';
+}
+input.addEventListener('input', updateStats);
+function loadText(t, keepPos) {
+  pause();
+  if (mode === 'music') exitMusic(false);
+  text = t; store.set('text', text);
+  paras = parseDoc(text);
+  if (!keepPos || !paras[pos.p] || !paras[pos.p][pos.s]) pos = { p: 0, s: 0 };
+  ended = false; resumeAt = null; savePos(); lastCur = null;
+  buildReader(); render();
+}
+$('#readBtn').onclick = () => {
+  if (!input.value.trim()) { toast('Type or paste some text first'); return; }
+  loadText(input.value, input.value === text);
+  showTab('listen'); play();
+};
+$('#pasteBtn').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); if (t) { input.value = t; updateStats(); } else toast('Clipboard is empty'); }
+  catch { toast('Long-press the text box and choose Paste'); input.focus(); }
+};
+$('#fileIn').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  input.value = await f.text(); updateStats(); e.target.value = '';
+};
+$('#clearBtn').onclick = () => { if (!input.value || confirm('Clear all the text?')) { input.value = ''; updateStats(); input.focus(); } };
+
+/* ---------- reader & controls ---------- */
+$('#reader').addEventListener('click', (e) => {
+  const s = e.target.closest('.s'); if (!s) return;
+  if (mode === 'music') exitMusic(false);
+  pos = { p: +s.dataset.p, s: +s.dataset.s }; ended = false; resumeAt = null; savePos();
+  if (!playing) setPlaying(true);
+  speakCurrent();
+});
+$('#playBtn').onclick = () => (mode === 'music' ? MUSIC_ACTIONS[1][1]() : toggle());
+$('#rewBtn').onclick = () => (mode === 'music' ? prevTrack() : rewind());
+$('#restartBtn').onclick = () => (mode === 'music' ? (musicEl.currentTime = 0) : restartPara());
+$('#nextBtn').onclick = () => (mode === 'music' ? nextTrack() : nextPara());
+$('#musicBtn').onclick = music;
+$('#musicBtn2').onclick = () => { if (mode !== 'music') enterMusic(); };
+$('#faster').onclick = () => setRate(settings.rate + 0.1);
+$('#slower').onclick = () => setRate(settings.rate - 0.1);
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('textarea, input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-5]$/.test(e.key)) { dispatch(+e.key); e.preventDefault(); }
+  else if (e.key === ' ') { $('#playBtn').click(); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') rewind();
+  else if (e.key === 'ArrowRight') nextPara();
+});
+
+/* ---------- settings tab ---------- */
+const fmt = {
+  rate: (v) => `${(+v).toFixed(2)}×`, pitch: (v) => (+v).toFixed(2), volume: (v) => `${Math.round(v * 100)}%`,
+  paraGap: (v) => `${(v / 1000).toFixed(1)} s`, tapWindow: (v) => `${v} ms`, rewindCount: (v) => `${v}`,
+};
+function syncSettingsUI() {
+  for (const k of Object.keys(fmt)) { $('#' + k).value = settings[k]; $('#' + k + 'Out').textContent = fmt[k](settings[k]); }
+  for (const k of ['tapMode', 'splitMode', 'theme']) $('#' + k).value = settings[k];
+  for (const k of ['feedback', 'autoPlayOnNav', 'follow', 'wakeLock', 'shuffle']) $('#' + k).checked = settings[k];
+  $('#voice').value = settings.voiceURI;
+  document.querySelectorAll('#mapGrid select').forEach((s) => (s.value = settings.map[s.dataset.n]));
+  ACTIONS.rewind.label = `Rewind ${settings.rewindCount} sentence${settings.rewindCount > 1 ? 's' : ''}`;
+  document.querySelectorAll('#mapGrid option[value="rewind"]').forEach((o) => (o.textContent = ACTIONS.rewind.label));
+  document.documentElement.dataset.theme = settings.theme === 'auto' ? '' : settings.theme;
+  if (settings.theme === 'auto') delete document.documentElement.dataset.theme;
+  $('#rateVal').textContent = fmt.rate(settings.rate);
+}
+$('#mapGrid').innerHTML = [1, 2, 3, 4, 5].map((n) =>
+  `<span class="n">${n} tap${n > 1 ? 's' : ''}</span><select data-n="${n}">` +
+  Object.entries(ACTIONS).map(([id, a]) => `<option value="${id}">${esc(a.label)}</option>`).join('') + '</select>').join('');
+$('#mapGrid').addEventListener('change', (e) => { settings.map[e.target.dataset.n] = e.target.value; saveSettings(); });
+
+for (const k of Object.keys(fmt)) {
+  $('#' + k).addEventListener('input', (e) => {
+    settings[k] = +e.target.value; $('#' + k + 'Out').textContent = fmt[k](settings[k]); saveSettings();
+    if (k === 'rewindCount') syncSettingsUI();
+  });
+}
+// Re-speak with new voice settings when the slider is released.
+for (const k of ['rate', 'pitch', 'volume']) $('#' + k).addEventListener('change', () => setRate(settings.rate));
+for (const k of ['tapMode', 'theme']) $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; saveSettings(); syncSettingsUI(); });
+$('#splitMode').addEventListener('change', (e) => { settings.splitMode = e.target.value; saveSettings(); loadText(text, false); updateStats(); });
+for (const k of ['feedback', 'autoPlayOnNav', 'follow', 'wakeLock', 'shuffle']) {
+  $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.checked; saveSettings(); updateWakeLock(); });
+}
+$('#voice').addEventListener('change', (e) => { settings.voiceURI = e.target.value; saveSettings(); if (playing) speakCurrent(wordOffset); });
+$('#testVoice').onclick = () => { if (playing) pause(); say('This is how I sound. Tap your earbud to try the controls.'); };
+$('#musicIn').onchange = (e) => { if (e.target.files.length) addTracks([...e.target.files]); e.target.value = ''; };
+$('#clearMusic').onclick = () => { if (confirm('Remove all songs from Readout?')) clearTracks(); };
+$('#resetSettings').onclick = () => {
+  if (!confirm('Reset all settings to defaults?')) return;
+  settings = JSON.parse(JSON.stringify(DEFAULTS)); saveSettings(); syncSettingsUI(); render();
+};
+
+/* ---------- boot ---------- */
+syncSettingsUI();
+loadVoices();
+if (synth && 'onvoiceschanged' in synth) synth.onvoiceschanged = loadVoices;
+buildReader(); render(); renderTracks(); loadTracks();
+if (!paras.length) showTab('text');
+window.addEventListener('pagehide', savePos);
+if ('serviceWorker' in navigator && location.protocol === 'https:' && window.self === window.top) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+// Test hook.
+window.__readout = { get state() { return { pos: { ...pos }, playing, mode, ended, paras: paras.length, settings }; }, onButton, dispatch };
+})();
+</script>
+</body>
+</html>
