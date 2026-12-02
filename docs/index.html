@@ -185,6 +185,7 @@
       </label>
       <label class="chk"><input type="checkbox" id="feedback"> Say the action out loud after a tap (e.g. “Next paragraph”)</label>
       <label class="chk"><input type="checkbox" id="autoPlayOnNav"> Rewind / skip starts playing if paused</label>
+      <p class="hint" id="iosNote" hidden style="margin-top:14px"><b>iPhone:</b> Safari doesn't pass earbud taps to a web page that's speaking, so use the on-screen buttons here. Earbud taps and reading with the screen locked need the Readout iPhone app.</p>
       <p class="hint" style="margin-top:14px">Earbud test: start reading, then tap your bud. Each event shows up here.</p>
       <div id="taplog">(no button events yet)</div>
     </fieldset>
@@ -337,7 +338,11 @@ function makeQuietWav(seconds = 6, rate = 8000) {
 const holder = new Audio(makeQuietWav());
 holder.loop = true;
 holder.setAttribute('playsinline', '');
+// On iPhone/iPad, Safari treats the quiet track as competing audio and cuts
+// the voice off after a word, so it's only used on other phones.
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function holdSession(on) {
+  if (IS_IOS) return;
   if (on) { const p = holder.play(); if (p) p.catch(() => {}); }
   else holder.pause();
 }
@@ -367,7 +372,8 @@ function speakCurrent(fromChar = 0) {
   clearTimeout(gapTimer);
   const my = ++gen;
   if (!synth) { toast('Speech is not supported in this browser'); return; }
-  synth.cancel();
+  const busy = synth.speaking || synth.pending;
+  if (busy) synth.cancel();
   const sent = paras[pos.p] && paras[pos.p][pos.s];
   if (sent == null) { finish(); return; }
   if (fromChar >= sent.length - 1) fromChar = 0;
@@ -383,8 +389,11 @@ function speakCurrent(fromChar = 0) {
     if (playing && mode === 'read') advance();
   };
   render();
-  // Small delay after cancel(): some Android builds drop an utterance queued instantly after cancel.
-  setTimeout(() => { if (my === gen) { if (synth.paused) synth.resume(); synth.speak(u); } }, 60);
+  currentUtterance = u; // keep a reference: some browsers stop speech whose utterance got garbage-collected
+  const go = () => { if (my === gen) { if (synth.paused) synth.resume(); synth.speak(u); } };
+  // Speak straight away when nothing is playing (keeps iPhone's "started by a tap" rule happy);
+  // after cancel(), wait a moment because some phones drop an utterance queued instantly after it.
+  if (busy) setTimeout(go, 60); else go();
 }
 function advance() {
   if (pos.s + 1 < paras[pos.p].length) { pos.s++; savePos(); speakCurrent(); }
@@ -397,6 +406,7 @@ function advance() {
 function finish() {
   ended = true; setPlaying(false); toast('Finished — press play to start over');
 }
+let currentUtterance = null;
 function stopSpeech() { gen++; clearTimeout(gapTimer); if (synth) synth.cancel(); }
 
 function setPlaying(on) {
@@ -454,10 +464,14 @@ function setRate(r, announce) {
 /* Short spoken confirmation; then continue with `then`. */
 function say(t, then) {
   if (!synth) { if (then) then(); return; }
-  const my = ++gen; clearTimeout(gapTimer); synth.cancel();
+  const my = ++gen; clearTimeout(gapTimer);
+  const busy = synth.speaking || synth.pending;
+  if (busy) synth.cancel();
   const u = makeUtterance(t); u.rate = Math.max(1.1, settings.rate);
   u.onend = u.onerror = () => { if (my === gen && then) then(); };
-  setTimeout(() => { if (my === gen) synth.speak(u); }, 60);
+  currentUtterance = u;
+  const go = () => { if (my === gen) synth.speak(u); };
+  if (busy) setTimeout(go, 60); else go();
 }
 
 /* ---------- music ---------- */
@@ -576,8 +590,6 @@ if ('mediaSession' in navigator) {
     try { ms.setActionHandler(action, () => onButton(kind)); } catch {}
   }
 }
-// If the phone pauses us (phone call, other app), stay in sync.
-holder.addEventListener('pause', () => { if (playing && mode === 'read' && document.hidden === false) holdSession(true); });
 
 function updateSession() {
   if (!('mediaSession' in navigator)) return;
@@ -780,6 +792,7 @@ $('#resetSettings').onclick = () => {
 };
 
 /* ---------- boot ---------- */
+if (IS_IOS) $('#iosNote').hidden = false;
 syncSettingsUI();
 loadVoices();
 if (synth && 'onvoiceschanged' in synth) synth.onvoiceschanged = loadVoices;

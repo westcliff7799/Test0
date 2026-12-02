@@ -5,9 +5,10 @@
 # First install:  curl -fsSL https://raw.githubusercontent.com/westcliff7799/test0/claude/sleepy-volta-v040c1/pi/install.sh | sudo bash -s -- <TUNNEL_TOKEN>
 # Update later:   curl -fsSL https://raw.githubusercontent.com/westcliff7799/test0/claude/sleepy-volta-v040c1/pi/install.sh | sudo bash
 #
-# Creates two systemd services of its own and leaves any other cloudflared tunnels alone:
+# Creates its own systemd units and leaves any other cloudflared tunnels alone:
 #   readout-web     serves the app on 127.0.0.1:8420 (only reachable through the tunnel)
 #   readout-tunnel  runs the "readout-pi" Cloudflare tunnel
+#   readout-update  timer that fetches the latest app files every 10 minutes
 set -euo pipefail
 
 REPO="westcliff7799/test0"
@@ -29,21 +30,34 @@ if ! systemctl is-active --quiet readout-web 2>/dev/null && ss -ltn "sport = :$P
   die "Something else is already using port $PORT on this Pi. Tell Claude, and it will move Readout to another port."
 fi
 
-say "Downloading the latest Readout"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" -o "$tmp/src.tgz"
-mkdir -p "$tmp/src"
-tar xzf "$tmp/src.tgz" -C "$tmp/src" --strip-components=1
-[ -f "$tmp/src/docs/index.html" ] || die "The download didn't contain the app (docs/index.html)."
 
+say "Downloading the latest Readout"
 mkdir -p "$DIR"
+# update.sh only fetches the app's static files (docs/) and swaps them in; it never
+# runs code from the download. A timer runs it every 10 minutes so fixes arrive by themselves.
+cat > "$DIR/update.sh" <<UPD
+#!/usr/bin/env bash
+set -euo pipefail
+tmp=\$(mktemp -d)
+trap 'rm -rf "\$tmp"' EXIT
+curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" -o "\$tmp/src.tgz"
+mkdir -p "\$tmp/src"
+tar xzf "\$tmp/src.tgz" -C "\$tmp/src" --strip-components=1
+[ -f "\$tmp/src/docs/index.html" ] || { echo "download is missing docs/index.html" >&2; exit 1; }
+if [ -d "$DIR/site" ] && diff -rq "\$tmp/src/docs" "$DIR/site" >/dev/null 2>&1; then exit 0; fi
 rm -rf "$DIR/site.new" "$DIR/site.old"
-cp -r "$tmp/src/docs" "$DIR/site.new"
-[ -d "$DIR/site" ] && mv "$DIR/site" "$DIR/site.old"
+cp -r "\$tmp/src/docs" "$DIR/site.new"
+chmod -R a+rX "$DIR/site.new"
+if [ -d "$DIR/site" ]; then mv "$DIR/site" "$DIR/site.old"; fi
 mv "$DIR/site.new" "$DIR/site"
 rm -rf "$DIR/site.old"
-chmod -R a+rX "$DIR"
+echo "Readout updated"
+UPD
+chmod 755 "$DIR/update.sh"
+"$DIR/update.sh" || die "Couldn't download the app from GitHub."
+chmod a+rX "$DIR"
 
 cat > "$DIR/serve.py" <<'PY'
 """Tiny static file server for Readout (bound to localhost; Cloudflare tunnel in front)."""
@@ -91,6 +105,29 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
+cat > /etc/systemd/system/readout-update.service <<EOF
+[Unit]
+Description=Fetch the latest Readout web app files
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$DIR/update.sh
+EOF
+
+cat > /etc/systemd/system/readout-update.timer <<EOF
+[Unit]
+Description=Check for Readout updates every 10 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
+EOF
+
 if [ -n "$TOKEN" ]; then
   if ! command -v cloudflared >/dev/null; then
     say "Installing cloudflared"
@@ -123,6 +160,7 @@ fi
 systemctl daemon-reload
 systemctl enable --now readout-web >/dev/null
 systemctl restart readout-web
+systemctl enable --now readout-update.timer >/dev/null
 if [ -f /etc/systemd/system/readout-tunnel.service ]; then
   systemctl enable --now readout-tunnel >/dev/null
   [ -n "$TOKEN" ] && systemctl restart readout-tunnel
