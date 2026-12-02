@@ -41,7 +41,7 @@ You need a Mac with **Xcode 16 or newer**, which is free from the Mac App Store,
 3. **Sign in.** In Xcode, open **Xcode → Settings → Accounts**, click **+**, and add your Apple ID. A free Apple ID is fine.
 4. **Set up signing.** In the left sidebar, click the blue **Readout** project, then the **Readout** target, then the **Signing & Capabilities** tab.
    * **Team:** pick your name (Personal Team).
-   * **Bundle Identifier:** change `com.example.readout` to something unique, like `com.yourname.readout`.
+   * **Bundle Identifier:** it is set to `com.westcliff7799.readout`. If Xcode says that ID is taken, change it to something else unique, like `com.yourname.readout`.
 5. **Connect your iPhone.** Plug it in and unlock it. If asked, tap **Trust**. Then turn on **Settings → Privacy & Security → Developer Mode**; the phone restarts.
 6. **Run it.** At the top of Xcode, choose your iPhone as the run destination and press **▶ (Run)**.
 7. **Trust yourself as a developer.** The first time, iPhone asks you to do this: go to **Settings → General → VPN & Device Management**, tap your Apple ID, then tap **Trust**. Open Readout.

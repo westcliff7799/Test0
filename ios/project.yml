@@ -11,7 +11,7 @@ targets:
     sources: [Readout]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.readout
+        PRODUCT_BUNDLE_IDENTIFIER: com.westcliff7799.readout
         INFOPLIST_FILE: Readout-Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Readout
