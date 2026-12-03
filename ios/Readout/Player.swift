@@ -319,7 +319,7 @@ final class Player: NSObject, ObservableObject {
         return u
     }
 
-    /// Maps a friendly speed (0.5×–3×) onto AVSpeechUtterance's 0…1 scale.
+    /// Maps a friendly speed (0.1×–3×) onto AVSpeechUtterance's 0…1 scale.
     /// 1× is 0.30, slower than iOS's default 0.5, which felt too fast for listening.
     static func avRate(for speed: Double) -> Float {
         let oneX = 0.30
@@ -327,7 +327,7 @@ final class Player: NSObject, ObservableObject {
         let maxRate = Double(AVSpeechUtteranceMaximumSpeechRate)
         let r: Double
         if speed <= 1 {
-            r = oneX * speed                                  // 0.5× → 0.15, 1× → 0.30
+            r = oneX * speed                                  // 0.1× → 0.03, 0.5× → 0.15, 1× → 0.30
         } else {
             r = oneX + (maxRate - oneX) * (speed - 1) / 2     // 2× → 0.65, 3× → 1.0
         }
@@ -335,7 +335,7 @@ final class Player: NSObject, ObservableObject {
     }
 
     func setSpeed(_ value: Double) {
-        settings.speed = (min(3, max(0.5, value)) * 20).rounded() / 20
+        settings.speed = (min(3, max(0.1, value)) * 20).rounded() / 20
     }
 
     // MARK: Navigation

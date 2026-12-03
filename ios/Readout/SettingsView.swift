@@ -31,7 +31,7 @@ struct SettingsView: View {
                 ForEach(voices) { v in Text(v.label).tag(v.id) }
             }
             .pickerStyle(.navigationLink)
-            SliderRow(title: "Speed", value: $player.settings.speed, range: 0.5...3, step: 0.05) { String(format: "%.2f×", $0) }
+            SliderRow(title: "Speed", value: $player.settings.speed, range: 0.1...3, step: 0.05) { String(format: "%.2f×", $0) }
             SliderRow(title: "Pitch", value: $player.settings.pitch, range: 0.5...2, step: 0.05) { String(format: "%.2f", $0) }
             SliderRow(title: "Volume", value: $player.settings.volume, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
             Toggle("Read brackets, quotes and dashes", isOn: $player.settings.speakPunctuation)
