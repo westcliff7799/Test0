@@ -527,7 +527,7 @@ final class Player: NSObject, ObservableObject {
             tapTask = task
         }
         tapTimer?.invalidate()
-        tapTimer = Timer.scheduledTimer(withTimeInterval: settings.tapWindow, repeats: false) { [weak self] _ in
+        tapTimer = Timer.scheduledTimer(withTimeInterval: tapWait(), repeats: false) { [weak self] _ in
             guard let self else { return }
             let n = self.tapCount
             self.tapCount = 0
@@ -535,6 +535,16 @@ final class Player: NSObject, ObservableObject {
             self.dispatch(taps: n)
             self.endTapTask()
         }
+    }
+
+    /// How long to wait for more taps: no longer than could change the result.
+    private func tapWait() -> Double {
+        let canGrow = stride(from: tapCount + 1, through: 6, by: 1).contains { (settings.tapMap[$0] ?? .none) != .none }
+        guard canGrow else { return 0 }
+        // Beats/AirPods send at most 3 presses per group, so 4–6 always start with a group of 3:
+        // after 1 or 2, only a slow press split by the buds (2 + 1) can still follow.
+        if settings.tapMode == .firmware && tapCount < 3 { return min(settings.tapWindow, 0.6) }
+        return settings.tapWindow
     }
 
     private func endTapTask() {
