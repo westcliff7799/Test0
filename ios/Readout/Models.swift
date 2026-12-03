@@ -80,7 +80,7 @@ struct AppSettings: Codable, Equatable {
     var split = ParagraphSplit.blankLines
     var followAlong = true
 
-    var musicSource = MusicSource.appleMusic
+    var musicSource = MusicSource.spotify
     var appleMusicPlaylistID: String?
     var appleMusicPlaylistName: String?
     var shuffleMusic = false
