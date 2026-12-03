@@ -13,12 +13,13 @@ Native iPhone app: paste text, add a web link or open a file, and Readout reads 
 | 5 | Play music (Apple Music or Spotify) |
 | 6 | Skip forward 2 sentences (count adjustable) |
 
-Beats Studio Buds only send the phone three signals: play/pause for 1 press, "next track" for 2 presses, and "previous track" for 3 presses. Readout adds up the signals that arrive within a short window (0.9 s by default) to work out the total:
+Beats Studio Buds only send the phone three signals: play/pause for 1 press, "next track" for 2 presses, and "previous track" for 3 presses. They count at most 3 presses in a row and ignore any more (6 quick presses arrive as a single "previous track"). For 4–6, press in groups with a short break between them, and Readout adds the groups up if they arrive within the counting window:
 
-* 4 presses arrive as 3 + 1 or 2 + 2
-* 5 presses arrive as 3 + 2
+* 4 = 3, break, 1
+* 5 = 3, break, 2
+* 6 = 3, break, 3
 
-To check how your buds behave, go to **Settings → Earbud test**. If 4, 5 or 6 taps misfire, change the counting window there.
+Set **Settings → Tap counting window** longer than your break (about 1.5 s). **Settings → Earbud test** shows exactly what your buds send.
 
 **Going back to reading after music:** once music is playing, your earbuds control the music app, not Readout. To return, say **"Hey Siri, resume reading in Readout"**, or open Readout and press play. It continues from the word where you stopped.
 

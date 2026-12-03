@@ -247,7 +247,7 @@ final class Player: NSObject, ObservableObject {
         position.charOffset = 0
         if position.sentence + 1 < paragraphs[position.paragraph].count {
             position.sentence += 1
-            speakCurrent()
+            speakAfter(settings.sentencePause)
         } else if position.paragraph + 1 < paragraphs.count {
             position.paragraph += 1
             position.sentence = 0
@@ -257,17 +257,23 @@ final class Player: NSObject, ObservableObject {
                 flash("Sleep timer: paused")
                 return
             }
-            persistPosition()
-            updateNowPlaying()
-            let work = DispatchWorkItem { [weak self] in
-                guard let self, self.isPlaying, !self.inMusicMode else { return }
-                self.speakCurrent()
-            }
-            gapWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + settings.paragraphPause, execute: work)
+            speakAfter(max(settings.paragraphPause, settings.sentencePause))
         } else {
             finish()
         }
+    }
+
+    /// Speaks the current sentence after a silent gap (cancelled by pause/navigation via gapWork).
+    private func speakAfter(_ delay: Double) {
+        guard delay > 0 else { return speakCurrent() }
+        persistPosition()
+        updateNowPlaying()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isPlaying, !self.inMusicMode else { return }
+            self.speakCurrent()
+        }
+        gapWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func finish() {

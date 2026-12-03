@@ -35,6 +35,7 @@ struct SettingsView: View {
             SliderRow(title: "Pitch", value: $player.settings.pitch, range: 0.5...2, step: 0.05) { String(format: "%.2f", $0) }
             SliderRow(title: "Volume", value: $player.settings.volume, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
             Toggle("Read brackets, quotes and dashes", isOn: $player.settings.speakPunctuation)
+            SliderRow(title: "Pause after each sentence", value: $player.settings.sentencePause, range: 0...10, step: 0.5) { String(format: "%.1f s", $0) }
             SliderRow(title: "Pause between paragraphs", value: $player.settings.paragraphPause, range: 0...3, step: 0.1) { String(format: "%.1f s", $0) }
             Button("Test voice") { player.testVoice() }
         } header: {
@@ -69,7 +70,7 @@ struct SettingsView: View {
         } header: {
             Text("Earbud taps")
         } footer: {
-            Text("Beats Studio Buds and AirPods turn 2 presses into “next track” and 3 into “previous track” themselves. Readout adds up everything that arrives within the counting window, so 4 presses (3 + 1 or 2 + 2) and 5 presses (3 + 2) can be told apart. Use Earbud test to see exactly what your buds send.")
+            Text("Beats Studio Buds and AirPods count at most 3 presses in a row (2 = “next track”, 3 = “previous track”) and ignore any more. For 4–6, press in groups with a short break between them: 4 = 3, break, 1 · 5 = 3, break, 2 · 6 = 3, break, 3. Readout adds up groups that arrive within the counting window, so set it longer than your break (about 1.5 s). Use Earbud test to see exactly what your buds send.")
         }
     }
 
