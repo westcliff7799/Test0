@@ -35,6 +35,8 @@ final class Player: NSObject, ObservableObject {
     private var currentUtterance: AVSpeechUtterance?
     private var utteranceBase = 0
     private var wordOffset = 0
+    /// Spoken-text offset → sentence offset, when punctuation is spelled out.
+    private var spokenMap: [Int]?
     private var resumeAt: ReadingPosition?
     private var feedbackUtterance: AVSpeechUtterance?
     private var feedbackCompletion: (() -> Void)?
@@ -225,7 +227,10 @@ final class Player: NSObject, ObservableObject {
         }
         let ns = current as NSString
         let start = (offset > 0 && offset < ns.length - 1) ? offset : 0
-        let utterance = makeUtterance(ns.substring(from: start))
+        let text = ns.substring(from: start)
+        let spoken = settings.speakPunctuation ? Punctuation.spokenForm(text) : nil
+        let utterance = makeUtterance(spoken?.text ?? text)
+        spokenMap = spoken?.map
         currentUtterance = utterance
         feedbackUtterance = nil
         feedbackCompletion = nil
@@ -681,7 +686,8 @@ final class Player: NSObject, ObservableObject {
     private func settingsChanged(from old: AppSettings) {
         if old.split != settings.split { reloadCurrent() }
         if old.speed != settings.speed || old.pitch != settings.pitch
-            || old.volume != settings.volume || old.voiceID != settings.voiceID {
+            || old.volume != settings.volume || old.voiceID != settings.voiceID
+            || old.speakPunctuation != settings.speakPunctuation {
             // Re-speak the current sentence from the current word so the change is heard right away.
             respeakWork?.cancel()
             let work = DispatchWorkItem { [weak self] in
@@ -702,7 +708,8 @@ extension Player: AVSpeechSynthesizerDelegate {
                            utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
             if utterance === self.currentUtterance {
-                self.wordOffset = self.utteranceBase + characterRange.location
+                let loc = self.spokenMap.map { $0[min(characterRange.location, $0.count - 1)] } ?? characterRange.location
+                self.wordOffset = self.utteranceBase + loc
             }
         }
     }

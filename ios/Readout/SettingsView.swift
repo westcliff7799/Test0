@@ -34,6 +34,7 @@ struct SettingsView: View {
             SliderRow(title: "Speed", value: $player.settings.speed, range: 0.5...3, step: 0.05) { String(format: "%.2f×", $0) }
             SliderRow(title: "Pitch", value: $player.settings.pitch, range: 0.5...2, step: 0.05) { String(format: "%.2f", $0) }
             SliderRow(title: "Volume", value: $player.settings.volume, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
+            Toggle("Read brackets, quotes and dashes", isOn: $player.settings.speakPunctuation)
             SliderRow(title: "Pause between paragraphs", value: $player.settings.paragraphPause, range: 0...3, step: 0.1) { String(format: "%.1f s", $0) }
             Button("Test voice") { player.testVoice() }
         } header: {
@@ -56,8 +57,8 @@ struct SettingsView: View {
                     value: $player.settings.rewindCount, in: 1...10)
             Stepper("Skip forward \(player.settings.skipCount) sentence\(player.settings.skipCount == 1 ? "" : "s")",
                     value: $player.settings.skipCount, in: 1...10)
-            SliderRow(title: "Tap counting window", value: $player.settings.tapWindow, range: 0.3...2, step: 0.05) {
-                "\(Int(($0 * 1000).rounded())) ms"
+            SliderRow(title: "Tap counting window", value: $player.settings.tapWindow, range: 0.3...5, step: 0.05) {
+                String(format: "%.2f s", $0)
             }
             Picker("Earbuds send", selection: $player.settings.tapMode) {
                 ForEach(TapMode.allCases) { Text($0.label).tag($0) }
