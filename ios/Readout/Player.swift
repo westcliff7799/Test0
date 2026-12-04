@@ -44,6 +44,8 @@ final class Player: NSObject, ObservableObject {
     private var respeakWork: DispatchWorkItem?
     private var keepAlive: AVAudioPlayer?
     private var idleStop: DispatchWorkItem?
+    /// Dictation: the phrase just read is done; the next one starts on the next play.
+    private var awaitingNext = false
     private var resumeAfterInterruption = false
 
     private var tapCount = 0
@@ -86,6 +88,7 @@ final class Player: NSObject, ObservableObject {
             if isPlaying { pause() }
             if inMusicMode { leaveMusic(pauseMusic: false) }
             currentDocID = doc.id
+            awaitingNext = false
             currentTitle = doc.title
             paragraphs = parse(doc.text)
             position = clamped(doc.position)
@@ -103,6 +106,7 @@ final class Player: NSObject, ObservableObject {
         guard let id = currentDocID, let doc = library.document(id) else { return }
         let wasPlaying = isPlaying
         if wasPlaying { pause() }
+        awaitingNext = false
         currentTitle = doc.title
         let old = paragraphs
         paragraphs = parse(doc.text)
@@ -204,6 +208,13 @@ final class Player: NSObject, ObservableObject {
             return
         }
         if inMusicMode { leaveMusic(pauseMusic: true) }
+        if awaitingNext {
+            awaitingNext = false
+            resumeAt = nil
+            startSession()
+            isPlaying = true
+            return moveToNext()
+        }
         if finished {
             position = ReadingPosition()
             finished = false
@@ -268,14 +279,26 @@ final class Player: NSObject, ObservableObject {
 
     private func advance() {
         guard !paragraphs.isEmpty else { return }
-        // Dictation: give time to write down what was just read.
-        let writingTime = settings.dictation
-            ? Double((sentence(at: position) ?? "").split(whereSeparator: \.isWhitespace).count) * settings.secondsPerWord
-            : 0
+        guard settings.dictation else { return moveToNext() }
+        // Dictation: stay on the phrase just read while it's written down, so "restart" repeats it.
+        position.charOffset = 0
+        awaitingNext = true
+        if settings.waitForTap { return pause() }
+        let words = (sentence(at: position) ?? "").split(whereSeparator: \.isWhitespace).count
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isPlaying, !self.inMusicMode, self.awaitingNext else { return }
+            self.awaitingNext = false
+            self.moveToNext()
+        }
+        gapWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(words) * settings.secondsPerWord, execute: work)
+    }
+
+    private func moveToNext() {
         position.charOffset = 0
         if position.sentence + 1 < paragraphs[position.paragraph].count {
             position.sentence += 1
-            speakAfter(writingTime)
+            speakCurrent()
         } else if position.paragraph + 1 < paragraphs.count {
             position.paragraph += 1
             position.sentence = 0
@@ -285,7 +308,7 @@ final class Player: NSObject, ObservableObject {
                 flash("Sleep timer: paused")
                 return
             }
-            speakAfter(max(settings.paragraphPause, writingTime))
+            speakAfter(settings.paragraphPause)
         } else {
             finish()
         }
@@ -376,6 +399,7 @@ final class Player: NSObject, ObservableObject {
 
     func goTo(_ target: ReadingPosition, announce: String?) {
         guard !paragraphs.isEmpty else { return }
+        awaitingNext = false
         if inMusicMode { leaveMusic(pauseMusic: true) }
         position = clamped(target)
         position.charOffset = 0
@@ -400,6 +424,7 @@ final class Player: NSObject, ObservableObject {
     /// Tapped a sentence on screen: always start reading there.
     func jump(paragraph: Int, sentence: Int) {
         guard !paragraphs.isEmpty else { return }
+        awaitingNext = false
         if inMusicMode { leaveMusic(pauseMusic: true) }
         position = clamped(ReadingPosition(paragraph: paragraph, sentence: sentence))
         finished = false
@@ -526,6 +551,9 @@ final class Player: NSObject, ObservableObject {
         case .music: return "Play music"
         case .faster: return "Faster"
         case .slower: return "Slower"
+        case .nextSentence: return "Next sentence"
+        case .restartSentence: return "Repeat sentence"
+        case .previousSentence: return "Previous sentence"
         case .none: return "Do nothing"
         }
     }
@@ -543,6 +571,11 @@ final class Player: NSObject, ObservableObject {
         log(line)
         lastTapTime = now
         tapCount += weight
+        // Dictation: hold the writing gap while taps are counted, so "repeat" means the phrase just heard.
+        if awaitingNext && isPlaying {
+            gapWork?.cancel()
+            gapWork = nil
+        }
 
         // Stay awake for the counting window even if we're paused in the background.
         if tapTask == .invalid {
@@ -561,13 +594,18 @@ final class Player: NSObject, ObservableObject {
             self.tapCount = 0
             self.lastTapTime = nil
             self.dispatch(taps: n)
+            // The taps didn't navigate or pause (e.g. "faster"): carry on to the next phrase.
+            if self.isPlaying, self.awaitingNext, self.currentUtterance == nil, self.gapWork == nil {
+                self.awaitingNext = false
+                self.moveToNext()
+            }
             self.endTapTask()
         }
     }
 
     /// How long to wait for more taps: no longer than could change the result.
     private func tapWait() -> Double {
-        let canGrow = stride(from: tapCount + 1, through: 6, by: 1).contains { (settings.tapMap[$0] ?? .none) != .none }
+        let canGrow = stride(from: tapCount + 1, through: 6, by: 1).contains { (activeTapMap[$0] ?? .none) != .none }
         guard canGrow else { return 0 }
         // Beats/AirPods send at most 3 presses per group, so 4–6 always start with a group of 3:
         // after 1 or 2, only a slow press split by the buds (2 + 1) can still follow.
@@ -583,9 +621,11 @@ final class Player: NSObject, ObservableObject {
         }
     }
 
+    private var activeTapMap: [Int: TapAction] { settings.dictation ? settings.dictationTapMap : settings.tapMap }
+
     func dispatch(taps raw: Int) {
         let n = max(1, min(6, raw))
-        let action = settings.tapMap[n] ?? TapAction.none
+        let action = activeTapMap[n] ?? TapAction.none
         log("→ \(n) tap\(n == 1 ? "" : "s"): \(label(for: action))")
         flash(String(repeating: "●", count: n) + "  " + label(for: action))
         run(action)
@@ -602,6 +642,11 @@ final class Player: NSObject, ObservableObject {
         case .music: startMusic()
         case .faster: setSpeed(settings.speed + 0.25)
         case .slower: setSpeed(settings.speed - 0.25)
+        case .nextSentence:
+            if flatIndex + 1 >= totalSentences { flash("Already at the end") }
+            else { goTo(positionAt(flat: flatIndex + 1), announce: "Next") }
+        case .restartSentence: goTo(position, announce: "Again")
+        case .previousSentence: goTo(positionAt(flat: flatIndex - 1), announce: "Back")
         case .none: break
         }
     }

@@ -30,6 +30,7 @@ struct ReadoutDocument: Codable, Identifiable, Equatable {
 
 enum TapAction: String, Codable, CaseIterable, Identifiable {
     case toggle, rewind, skipForward, restartParagraph, nextParagraph, previousParagraph, music, faster, slower, none
+    case nextSentence, restartSentence, previousSentence
     var id: String { rawValue }
 }
 
@@ -68,6 +69,10 @@ struct AppSettings: Codable, Equatable {
     var dictation = false
     var dictationWords = 5
     var secondsPerWord = 1.0
+    var waitForTap = false
+    var dictationTapMap: [Int: TapAction] = [
+        1: .toggle, 2: .nextSentence, 3: .restartSentence, 4: .previousSentence, 5: .restartParagraph, 6: .music,
+    ]
     var speakPunctuation = false
     var textSize = 19.0
 

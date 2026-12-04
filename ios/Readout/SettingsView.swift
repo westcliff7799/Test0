@@ -74,10 +74,10 @@ struct SettingsView: View {
         }
     }
 
-    private func tapBinding(_ n: Int) -> Binding<TapAction> {
+    private func tapBinding(_ n: Int, _ map: WritableKeyPath<AppSettings, [Int: TapAction]> = \.tapMap) -> Binding<TapAction> {
         Binding(
-            get: { player.settings.tapMap[n] ?? TapAction.none },
-            set: { player.settings.tapMap[n] = $0 })
+            get: { player.settings[keyPath: map][n] ?? TapAction.none },
+            set: { player.settings[keyPath: map][n] = $0 })
     }
 
     // MARK: Dictation
@@ -88,14 +88,22 @@ struct SettingsView: View {
             if player.settings.dictation {
                 Stepper("About \(player.settings.dictationWords) words at a time",
                         value: $player.settings.dictationWords, in: 2...12)
-                SliderRow(title: "Writing time per word", value: $player.settings.secondsPerWord, range: 0.25...6, step: 0.25) {
-                    String(format: "%.2f s", $0)
+                Toggle("Wait for a tap before the next phrase", isOn: $player.settings.waitForTap)
+                if !player.settings.waitForTap {
+                    SliderRow(title: "Writing time per word", value: $player.settings.secondsPerWord, range: 0.25...6, step: 0.25) {
+                        String(format: "%.2f s", $0)
+                    }
+                }
+                ForEach(1...6, id: \.self) { n in
+                    Picker("\(n) tap\(n == 1 ? "" : "s")", selection: tapBinding(n, \.dictationTapMap)) {
+                        ForEach(TapAction.allCases) { a in Text(player.label(for: a)).tag(a) }
+                    }
                 }
             }
         } header: {
             Text("Writing it down")
         } footer: {
-            Text("Reads a few words at a time, breaking at commas where it can, then waits while you write: words × writing time. 1 tap pauses if you need longer. Set Rewind to 1 sentence and 2 taps repeats the last phrase.")
+            Text("Reads a few words at a time, breaking at commas where it can, then waits while you write: words × writing time, or until you tap. While you write, “Repeat sentence” replays the phrase you just heard. These taps are used only in dictation mode.")
         }
     }
 
