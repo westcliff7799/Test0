@@ -67,7 +67,7 @@ struct AppSettings: Codable, Equatable {
     var paragraphPause = 0.6
     var dictation = false
     var dictationWords = 5
-    var secondsPerWord = 2.0
+    var secondsPerWord = 1.0
     var speakPunctuation = false
     var textSize = 19.0
 

@@ -88,7 +88,7 @@ struct SettingsView: View {
             if player.settings.dictation {
                 Stepper("About \(player.settings.dictationWords) words at a time",
                         value: $player.settings.dictationWords, in: 2...12)
-                SliderRow(title: "Writing time per word", value: $player.settings.secondsPerWord, range: 0.5...6, step: 0.25) {
+                SliderRow(title: "Writing time per word", value: $player.settings.secondsPerWord, range: 0.25...6, step: 0.25) {
                     String(format: "%.2f s", $0)
                 }
             }
