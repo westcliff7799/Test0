@@ -541,15 +541,10 @@ final class Player: NSObject, ObservableObject {
     private func tapWait() -> Double {
         let canGrow = stride(from: tapCount + 1, through: 6, by: 1).contains { (settings.tapMap[$0] ?? .none) != .none }
         guard canGrow else { return 0 }
-        guard settings.tapMode == .firmware else { return settings.tapWindow }
-        // Beats/AirPods send at most 3 presses per group, so 4–6 are "3, break, 1–3":
-        // after 1 or 2 only a slow press split by the buds (2 + 1) can follow,
-        // after 3 the second group comes within about a second, and after that nothing more.
-        switch tapCount {
-        case ..<3: return min(settings.tapWindow, 0.6)
-        case 3: return min(settings.tapWindow, 1.5)
-        default: return 0
-        }
+        // Beats/AirPods send at most 3 presses per group, so 4–6 always start with a group of 3:
+        // after 1 or 2, only a slow press split by the buds (2 + 1) can still follow.
+        if settings.tapMode == .firmware && tapCount < 3 { return min(settings.tapWindow, 0.6) }
+        return settings.tapWindow
     }
 
     private func endTapTask() {
