@@ -43,6 +43,7 @@ final class Player: NSObject, ObservableObject {
     private var gapWork: DispatchWorkItem?
     private var respeakWork: DispatchWorkItem?
     private var keepAlive: AVAudioPlayer?
+    private var idleStop: DispatchWorkItem?
     private var resumeAfterInterruption = false
 
     private var tapCount = 0
@@ -209,7 +210,14 @@ final class Player: NSObject, ObservableObject {
         }
         stopSpeech()
         isPlaying = false
-        keepAlive?.pause()
+        // Keep the silent track going so the earbud buttons still reach Readout while paused; let go after 15 min.
+        idleStop?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isPlaying else { return }
+            self.keepAlive?.pause()
+        }
+        idleStop = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15 * 60, execute: work)
         persistPosition()
         updateNowPlaying()
     }
