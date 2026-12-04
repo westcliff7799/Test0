@@ -644,7 +644,7 @@ final class Player: NSObject, ObservableObject {
         case .slower: setSpeed(settings.speed - 0.25)
         case .nextSentence:
             if flatIndex + 1 >= totalSentences { flash("Already at the end") }
-            else { goTo(positionAt(flat: flatIndex + 1), announce: "Next") }
+            else { goTo(positionAt(flat: flatIndex + 1), announce: nil) }
         case .restartSentence: goTo(position, announce: "Again")
         case .previousSentence: goTo(positionAt(flat: flatIndex - 1), announce: "Back")
         case .none: break
