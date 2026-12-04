@@ -5,7 +5,7 @@ import NaturalLanguage
 enum TextParser {
     static let maxChunk = 280
 
-    static func paragraphs(from text: String, split: ParagraphSplit) -> [[String]] {
+    static func paragraphs(from text: String, split: ParagraphSplit, maxChunk: Int = maxChunk) -> [[String]] {
         let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -27,21 +27,21 @@ enum TextParser {
         }
         if !current.isEmpty { paras.append(current.joined(separator: " ")) }
 
-        return paras.map(sentences(in:)).filter { !$0.isEmpty }
+        return paras.map { sentences(in: $0, max: maxChunk) }.filter { !$0.isEmpty }
     }
 
-    static func sentences(in paragraph: String) -> [String] {
+    static func sentences(in paragraph: String, max: Int = maxChunk) -> [String] {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = paragraph
         var result: [String] = []
         tokenizer.enumerateTokens(in: paragraph.startIndex..<paragraph.endIndex) { range, _ in
             let s = paragraph[range].trimmingCharacters(in: .whitespacesAndNewlines)
-            if !s.isEmpty { result.append(contentsOf: chunk(s)) }
+            if !s.isEmpty { result.append(contentsOf: chunk(s, max: max)) }
             return true
         }
         if result.isEmpty {
             let s = paragraph.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !s.isEmpty { result = chunk(s) }
+            if !s.isEmpty { result = chunk(s, max: max) }
         }
         return result
     }

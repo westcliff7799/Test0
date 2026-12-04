@@ -87,7 +87,7 @@ final class Player: NSObject, ObservableObject {
             if inMusicMode { leaveMusic(pauseMusic: false) }
             currentDocID = doc.id
             currentTitle = doc.title
-            paragraphs = TextParser.paragraphs(from: doc.text, split: settings.split)
+            paragraphs = parse(doc.text)
             position = clamped(doc.position)
             resumeAt = position
             finished = doc.finished
@@ -104,11 +104,27 @@ final class Player: NSObject, ObservableObject {
         let wasPlaying = isPlaying
         if wasPlaying { pause() }
         currentTitle = doc.title
-        paragraphs = TextParser.paragraphs(from: doc.text, split: settings.split)
+        let old = paragraphs
+        paragraphs = parse(doc.text)
+        // Same paragraphs, different pieces (dictation on/off): keep the place by character count.
+        if old.count == paragraphs.count, old.indices.contains(position.paragraph) {
+            let before = old[position.paragraph].prefix(position.sentence).reduce(0) { $0 + $1.count }
+            var seen = 0
+            position.sentence = paragraphs[position.paragraph].firstIndex { s in
+                seen += s.count
+                return seen > before
+            } ?? 0
+        }
         position = clamped(position)
         position.charOffset = 0
         resumeAt = nil
         if wasPlaying { play() } else { updateNowPlaying() }
+    }
+
+    private func parse(_ text: String) -> [[String]] {
+        // In dictation mode, read about N words at a time (≈6 characters a word).
+        TextParser.paragraphs(from: text, split: settings.split,
+                              maxChunk: settings.dictation ? settings.dictationWords * 6 : TextParser.maxChunk)
     }
 
     func restartDocument(_ id: UUID) {
@@ -252,10 +268,14 @@ final class Player: NSObject, ObservableObject {
 
     private func advance() {
         guard !paragraphs.isEmpty else { return }
+        // Dictation: give time to write down what was just read.
+        let writingTime = settings.dictation
+            ? Double((sentence(at: position) ?? "").split(whereSeparator: \.isWhitespace).count) * settings.secondsPerWord
+            : 0
         position.charOffset = 0
         if position.sentence + 1 < paragraphs[position.paragraph].count {
             position.sentence += 1
-            speakAfter(settings.sentencePause)
+            speakAfter(writingTime)
         } else if position.paragraph + 1 < paragraphs.count {
             position.paragraph += 1
             position.sentence = 0
@@ -265,7 +285,7 @@ final class Player: NSObject, ObservableObject {
                 flash("Sleep timer: paused")
                 return
             }
-            speakAfter(max(settings.paragraphPause, settings.sentencePause))
+            speakAfter(max(settings.paragraphPause, writingTime))
         } else {
             finish()
         }
@@ -708,7 +728,8 @@ final class Player: NSObject, ObservableObject {
     // MARK: Settings changes
 
     private func settingsChanged(from old: AppSettings) {
-        if old.split != settings.split { reloadCurrent() }
+        if old.split != settings.split || old.dictation != settings.dictation
+            || old.dictationWords != settings.dictationWords { reloadCurrent() }
         if old.speed != settings.speed || old.pitch != settings.pitch
             || old.volume != settings.volume || old.voiceID != settings.voiceID
             || old.speakPunctuation != settings.speakPunctuation {

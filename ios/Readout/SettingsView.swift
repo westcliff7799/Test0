@@ -11,6 +11,7 @@ struct SettingsView: View {
             Form {
                 voiceSection
                 tapSection
+                dictationSection
                 musicSection
                 textSection
                 Section {
@@ -35,7 +36,6 @@ struct SettingsView: View {
             SliderRow(title: "Pitch", value: $player.settings.pitch, range: 0.5...2, step: 0.05) { String(format: "%.2f", $0) }
             SliderRow(title: "Volume", value: $player.settings.volume, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
             Toggle("Read brackets, quotes and dashes", isOn: $player.settings.speakPunctuation)
-            SliderRow(title: "Pause after each sentence", value: $player.settings.sentencePause, range: 0...10, step: 0.5) { String(format: "%.1f s", $0) }
             SliderRow(title: "Pause between paragraphs", value: $player.settings.paragraphPause, range: 0...3, step: 0.1) { String(format: "%.1f s", $0) }
             Button("Test voice") { player.testVoice() }
         } header: {
@@ -78,6 +78,25 @@ struct SettingsView: View {
         Binding(
             get: { player.settings.tapMap[n] ?? TapAction.none },
             set: { player.settings.tapMap[n] = $0 })
+    }
+
+    // MARK: Dictation
+
+    private var dictationSection: some View {
+        Section {
+            Toggle("Dictation mode", isOn: $player.settings.dictation)
+            if player.settings.dictation {
+                Stepper("About \(player.settings.dictationWords) words at a time",
+                        value: $player.settings.dictationWords, in: 2...12)
+                SliderRow(title: "Writing time per word", value: $player.settings.secondsPerWord, range: 0.5...6, step: 0.25) {
+                    String(format: "%.2f s", $0)
+                }
+            }
+        } header: {
+            Text("Writing it down")
+        } footer: {
+            Text("Reads a few words at a time, breaking at commas where it can, then waits while you write: words × writing time. 1 tap pauses if you need longer. Set Rewind to 1 sentence and 2 taps repeats the last phrase.")
+        }
     }
 
     // MARK: Music

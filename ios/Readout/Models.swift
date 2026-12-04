@@ -65,7 +65,9 @@ struct AppSettings: Codable, Equatable {
     var volume = 1.0
     var voiceID = ""
     var paragraphPause = 0.6
-    var sentencePause = 0.0
+    var dictation = false
+    var dictationWords = 5
+    var secondsPerWord = 2.0
     var speakPunctuation = false
     var textSize = 19.0
 
